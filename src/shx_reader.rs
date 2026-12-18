@@ -5,22 +5,30 @@ use std::io::Read;
 #[derive(Debug)]
 pub struct ShpHeader {
     file_code: i32,
-    file_length: u32,
+    file_length: u32, // content length is measured in 16 bit words
     version: i32,
     shape_type: i32,
 }
 
 #[derive(Debug)]
 pub struct ShpIndexRecord {
+    /*
+     * number of 16-bit words from the start of the
+     * main file to the first byte of the record header for the record.
+     */
     offset: u32,
-    content_length: u32,
+    /*
+     * content length stored in the index record is the same
+     * as the value stored in the main file record header
+     */
+    content_length: u32, //e length is the total length of the file in 16-bit words
 }
 
 impl ShpIndexRecord {
-    pub fn from_bytes(buf: &[u8; 4]) -> Result<Self> {
+    pub fn from_bytes(buf: &[u8; 8]) -> Result<Self> {
         Ok(Self {
-            offset: read_int_big(&buf[0..2])? as u32,
-            content_length: read_int_big(&buf[2..4])? as u32,
+            offset: read_int_big(&buf[0..4])? as u32,
+            content_length: read_int_big(&buf[4..8])? as u32,
         })
     }
 }
@@ -42,11 +50,18 @@ pub fn read_index_file(filename: &str) -> Result<Vec<u8>> {
     let res = read_header(&header)?;
     println!("{res:?}");
 
-    let mut record = [0u8; 4];
-    for i in 0..((res.file_length - 50) / 4) {
-        file.read_exact(&mut record)?;
-        println!("Record {i}: {record:?}");
+    let mut records: Vec<ShpIndexRecord> = Vec::new();
+    for _ in 0..((res.file_length * 2)
+        .checked_sub(100)
+        .context("file_length too small")?
+        / 8)
+    {
+        let mut record_bytes = [0u8; 8];
+        file.read_exact(&mut record_bytes)?;
+        records.push(ShpIndexRecord::from_bytes(&record_bytes)?);
     }
+
+    println!("Found {} records.", records.len());
     let mut rest = Vec::new();
     file.read_to_end(&mut rest)?;
     Ok(rest)
