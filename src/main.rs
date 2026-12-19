@@ -1,8 +1,10 @@
 mod shape_reader;
+use crate::shape_reader::Shape;
 
 fn main() {
     let index_filename = "countries/ne_10m_admin_0_countries.shx";
     let dbf_filename = "countries/ne_10m_admin_0_countries.dbf";
+    let shp_filename = "countries/ne_10m_admin_0_countries.shp";
 
     println!("Reading index file {index_filename}");
     let index = shape_reader::read_index_file(index_filename).expect("Index read failed.");
@@ -15,5 +17,17 @@ fn main() {
     println!("Reading dbf file {dbf_filename}");
     let db = shape_reader::read_dbf_file(dbf_filename).expect("DBF read failed.");
     println!("Found {} db records.\n Record 1: {:?}", db.len(), db[0]);
-    assert_eq!(index.len(), db.len())
+    assert_eq!(index.len(), db.len());
+
+    println!("Reading shape file {shp_filename}");
+    let shp = shape_reader::read_shape_file(shp_filename).expect("Shp read failed.");
+    let poly0 = &shp.shapes[0];
+    println!(
+        "Index header: {:?}, found {} records",
+        shp.header,
+        shp.shapes.len(),
+    );
+    if let Shape::Polygon(p) = poly0 {
+        println!("{:?}... (len={})", &p.points[0..4], p.points.len());
+    }
 }

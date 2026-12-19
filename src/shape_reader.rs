@@ -35,11 +35,80 @@ pub struct ShpIndex {
     pub records: Vec<ShpIndexRecord>,
 }
 
+pub struct ShpData {
+    pub header: ShpHeader,
+    pub shapes: Vec<Shape>,
+}
+#[derive(Debug)]
+pub struct Point {
+    pub x: f64,
+    pub y: f64,
+}
+#[derive(Debug)]
+pub struct Polygon {
+    pub bbox: [f64; 4],
+    pub n_parts: u32,
+    pub n_points: u32,
+    pub parts: Vec<i32>,
+    pub points: Vec<Point>,
+}
+#[derive(Debug)]
+pub enum Shape {
+    Polygon(Polygon),
+    Point(Point),
+}
+
 impl ShpIndexRecord {
     pub fn from_bytes(buf: &[u8; 8]) -> Result<Self> {
         Ok(Self {
             offset: u32::try_from(read_int_big(&buf[0..4])?)?,
             content_length: u32::try_from(read_int_big(&buf[4..8])?)?,
+        })
+    }
+}
+
+impl Point {
+    pub fn from_bytes(buf: &[u8], has_header: bool) -> Result<Self> {
+        let mut offset = 0;
+        if has_header {
+            ensure!(read_int_little(&buf[0..4])? == 0i32);
+            offset = 4;
+        }
+        Ok(Point {
+            x: read_double_little(&buf[offset..offset + 8])?,
+            y: read_double_little(&buf[offset + 8..offset + 16])?,
+        })
+    }
+}
+
+impl Polygon {
+    pub fn from_bytes(buf: &[u8]) -> Result<Self> {
+        ensure!(read_int_little(&buf[0..4])? == 5i32);
+        let mut bbox = [0f64; 4];
+        for i in 0..4 {
+            bbox[i] = read_double_little(&buf[4 + 8 * i..12 + 8 * i])?;
+        }
+        let n_parts = u32::try_from(read_int_little(&buf[36..40])?)?;
+        let n_points = u32::try_from(read_int_little(&buf[40..44])?)?;
+        let mut parts = vec![0i32; n_parts as usize];
+        for i in 0..n_parts as usize {
+            parts[i] = read_int_little(&buf[44 + 4 * i..48 + 4 * i])?;
+        }
+        let mut points = Vec::with_capacity(n_points as usize);
+        let offset = (44 + 4 * n_parts) as usize;
+        for i in 0..n_points as usize {
+            points.push(Point::from_bytes(
+                &buf[offset + 16 * i..offset + 16 + 16 * i],
+                false,
+            )?);
+        }
+
+        Ok(Polygon {
+            bbox,
+            n_parts,
+            n_points,
+            parts,
+            points,
         })
     }
 }
@@ -52,11 +121,15 @@ impl ShpHeader {
                 ensure!(header[idx] == 0u8, "byte {} is not 0", idx);
             }
         }
+        let shape_type = read_int_little(&header[32..36])?;
+        if shape_type != 5 {
+            bail!("Expected shape_type=5 (Polygon). Other types are unsupported");
+        }
         Ok(ShpHeader {
             file_code: read_int_big(&header[0..4])?,
             file_length: u32::try_from(read_int_big(&header[24..28])?)?,
             version: read_int_little(&header[28..32])?,
-            shape_type: read_int_little(&header[32..36])?,
+            shape_type,
         })
     }
 }
@@ -75,6 +148,10 @@ pub fn read_int_little(bytes: &[u8]) -> Result<i32> {
     Ok(i32::from_le_bytes(bytes.try_into()?))
 }
 
+pub fn read_double_little(bytes: &[u8]) -> Result<f64> {
+    Ok(f64::from_le_bytes(bytes.try_into()?))
+}
+
 // See https://www.esri.com/content/dam/esrisites/sitecore-archive/Files/Pdfs/library/whitepapers/pdfs/shapefile.pdf
 pub fn read_index_file(path: impl AsRef<Path>) -> Result<ShpIndex> {
     let path = path.as_ref();
@@ -86,6 +163,14 @@ pub fn read_index_file(path: impl AsRef<Path>) -> Result<ShpIndex> {
 
 pub fn read_dbf_file(path: impl AsRef<Path>) -> Result<ShpDB> {
     Ok(dbase::read(path)?.into_iter().map(HashMap::from).collect())
+}
+
+pub fn read_shape_file(path: impl AsRef<Path>) -> Result<ShpData> {
+    let path = path.as_ref();
+    let mut file = BufReader::new(
+        File::open(path).with_context(|| format!("Can't open file {}", path.display()))?,
+    );
+    parse_shape_file(&mut file)
 }
 
 pub fn parse_index_file(reader: &mut impl Read) -> Result<ShpIndex> {
@@ -112,4 +197,26 @@ pub fn parse_index_file(reader: &mut impl Read) -> Result<ShpIndex> {
     } else {
         bail!("Found {len} remaining bytes: {rest:?}", len = rest.len())
     }
+}
+
+pub fn parse_shape_file(reader: &mut impl Read) -> Result<ShpData> {
+    let mut header = [0u8; 100];
+    reader.read_exact(&mut header)?;
+    let header = ShpHeader::from_bytes(&header)?;
+
+    let mut rec_header = [0u8; 8];
+    let mut shapes = Vec::new();
+    while reader.read_exact(&mut rec_header).is_ok() {
+        let index = ShpIndexRecord::from_bytes(&rec_header)?;
+        let mut content: Vec<u8> = vec![0u8; (index.content_length * 2) as usize];
+
+        reader
+            .read_exact(&mut content)
+            .with_context(|| format!("During shape file parse, index {}", index.offset))?;
+        // println!("Record {index:?}: got len {}", content.len());
+        let polygon = Polygon::from_bytes(&content[..])?;
+        shapes.push(Shape::Polygon(polygon));
+    }
+
+    Ok(ShpData { header, shapes })
 }
