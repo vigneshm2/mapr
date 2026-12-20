@@ -39,7 +39,7 @@ pub struct ShpData {
     pub header: ShpHeader,
     pub shapes: Vec<Shape>,
 }
-#[derive(Debug)]
+#[derive(Debug, Copy, Clone)]
 pub struct Point {
     pub x: f64,
     pub y: f64,
@@ -47,8 +47,8 @@ pub struct Point {
 #[derive(Debug)]
 pub struct Polygon {
     pub bbox: [f64; 4],
-    pub n_parts: u32,
-    pub n_points: u32,
+    n_parts: u32,
+    n_points: u32,
     pub parts: Vec<i32>,
     pub points: Vec<Point>,
 }
@@ -78,6 +78,13 @@ impl Point {
             x: read_double_little(&buf[offset..offset + 8])?,
             y: read_double_little(&buf[offset + 8..offset + 16])?,
         })
+    }
+
+    pub fn scale(&self, ratio: f64) -> Point {
+        Point {
+            x: self.x * ratio,
+            y: self.y * ratio,
+        }
     }
 }
 
