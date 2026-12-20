@@ -1,0 +1,17 @@
+# Handwritten from ne_10m_admin_0_countries.prj
+title = "GCS_WGS_1984"
+datum = "D_WGS_1984"
+
+[spheroid]
+title = "WGS_1984"
+a = 6378137.0
+inv_f = 298.257223563
+
+[unit]
+name = "degree"
+value = 0.0174532925199433
+
+[primem]
+title = "Greenwich"
+long = 0.0
+

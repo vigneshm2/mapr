@@ -1,7 +1,8 @@
+mod projection;
 mod shape_reader;
-use crate::shape_reader::Shape;
+use crate::{projection::read_prj_toml, shape_reader::Shape};
 
-fn main() {
+fn test_shpfile() {
     let index_filename = "countries/ne_10m_admin_0_countries.shx";
     let dbf_filename = "countries/ne_10m_admin_0_countries.dbf";
     let shp_filename = "countries/ne_10m_admin_0_countries.shp";
@@ -30,4 +31,15 @@ fn main() {
     if let Shape::Polygon(p) = poly0 {
         println!("{:?}... (len={})", &p.points[0..4], p.points.len());
     }
+}
+
+fn test_prj() {
+    let prj_toml_filename = "countries/ne_10m_admin_0_countries.toml";
+    let out = read_prj_toml(prj_toml_filename).expect("Prj Toml read failed.");
+    println!("{out:?}");
+}
+
+fn main() {
+    // test_shpfile();
+    test_prj();
 }
