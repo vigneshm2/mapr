@@ -31,14 +31,15 @@ impl Canvas {
             false
         }
     }
-    pub fn plot_point(&mut self, p: &Point, thickness: i32) -> Result<(usize, usize)> {
+    pub fn plot_point(&mut self, p: &Point, thickness: usize) -> Result<(usize, usize)> {
         let (px, py) = (
             p.x.round() as i32 - self.xmin,
             p.y.round() as i32 - self.ymin,
         );
+        let thickness = thickness as i32;
         let mut ok_p = None;
-        for i in -thickness..thickness {
-            for j in -thickness..thickness {
+        for i in -thickness..=thickness {
+            for j in -thickness..=thickness {
                 let (x, y) = (px + i, py + j);
                 if self.fill(x, y, 1) {
                     ok_p = Some((x as usize, y as usize));
@@ -51,14 +52,15 @@ impl Canvas {
         }
     }
     pub fn save_to(&self, path: &str) -> Result<()> {
-        let img = RgbImage::from_fn(self.width as u32, self.width as u32, |x, y| {
+        let img = RgbImage::from_fn(self.width as u32, self.height as u32, |x, y| {
             let row = (self.height - 1) - y as usize; // flip y so +y (north) is at the top
             match self.c[row][x as usize] {
                 0 => Rgb([255, 255, 255]), // white background
                 _ => Rgb([0, 0, 0]),       // black pixel
             }
         });
-        img.save(path)?
+        img.save(path)
+            .with_context(|| format!("Can't save image at {path}"))
     }
 }
 
@@ -93,11 +95,9 @@ pub fn scale_largest_to(xscale: f64, yscale: f64, length: f64) -> (f64, f64, f64
 pub fn draw_polygon(poly: &Polygon, filename: &str) -> Result<Canvas> {
     let corners = bbox_to_corners(poly.bbox);
     let proj_corners = corners.map(|c| mercator(&c, 0.0));
-    println!("Corners: {proj_corners:?}");
     let xscale = proj_corners[1].x - proj_corners[0].x;
     let yscale = proj_corners[2].y - proj_corners[0].y;
-    let (xscale, yscale, ratio) = scale_largest_to(xscale, yscale, 100.0);
-    println!("{xscale} {yscale} {ratio}");
+    let (xscale, yscale, ratio) = scale_largest_to(xscale, yscale, 1000.0);
     let (width, height) = (
         usize::try_from(xscale.round() as i32)?,
         usize::try_from(yscale.round() as i32)?,
@@ -107,10 +107,9 @@ pub fn draw_polygon(poly: &Polygon, filename: &str) -> Result<Canvas> {
     let (xmin, ymin) = (min_corner.x.round() as i32, min_corner.y.round() as i32);
     let mut canvas: Canvas = Canvas::new(width, height, xmin, ymin);
 
-    for p in &poly.points[0..10] {
+    for p in &poly.points {
         let proj = mercator(p, 0.0).scale(ratio);
-        println!("Plotting {p:?} -> {proj:?}");
-        canvas.plot_point(&proj, 5)?;
+        canvas.plot_point(&proj, 1)?;
     }
     Ok(canvas)
 }
