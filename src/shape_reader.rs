@@ -47,10 +47,8 @@ pub struct Point {
 #[derive(Debug)]
 pub struct Polygon {
     pub bbox: [f64; 4],
-    n_parts: u32,
-    n_points: u32,
-    pub parts: Vec<i32>,
-    pub points: Vec<Point>,
+    pub parts: Vec<Vec<Point>>,
+    pub n_points: usize,
 }
 #[derive(Debug)]
 pub enum Shape {
@@ -95,27 +93,27 @@ impl Polygon {
         for i in 0..4 {
             bbox[i] = read_double_little(&buf[4 + 8 * i..12 + 8 * i])?;
         }
-        let n_parts = u32::try_from(read_int_little(&buf[36..40])?)?;
-        let n_points = u32::try_from(read_int_little(&buf[40..44])?)?;
-        let mut parts = vec![0i32; n_parts as usize];
+        let n_parts = u32::try_from(read_int_little(&buf[36..40])?)? as usize;
+        let n_points = u32::try_from(read_int_little(&buf[40..44])?)? as usize;
+        let mut part_starts = vec![0; (n_parts + 1) as usize];
         for i in 0..n_parts as usize {
-            parts[i] = read_int_little(&buf[44 + 4 * i..48 + 4 * i])?;
+            part_starts[i] = read_int_little(&buf[44 + 4 * i..48 + 4 * i])? as usize;
         }
-        let mut points = Vec::with_capacity(n_points as usize);
+        part_starts[n_parts] = n_points; // sentinel for last index
+        let mut parts = vec![Vec::new(); n_parts as usize];
         let offset = (44 + 4 * n_parts) as usize;
-        for i in 0..n_points as usize {
-            points.push(Point::from_bytes(
-                &buf[offset + 16 * i..offset + 16 + 16 * i],
-                false,
-            )?);
+        for i in 0..n_parts as usize {
+            for j in part_starts[i]..part_starts[i + 1] {
+                parts[i].push(Point::from_bytes(
+                    &buf[offset + 16 * j..offset + 16 + 16 * j],
+                    false,
+                )?);
+            }
         }
-
         Ok(Polygon {
             bbox,
-            n_parts,
-            n_points,
             parts,
-            points,
+            n_points,
         })
     }
 }

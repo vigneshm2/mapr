@@ -37,8 +37,8 @@ fn test_shpfile() {
     );
     if let Shape::Polygon(p) = poly0 {
         println!("Polygon 8 (Bbox={:?}): ", p.bbox);
-        println!("{:?}... (len={})", &p.points[0..4], p.points.len());
-        let c = draw_polygon(p, "").expect("No draws!");
+        println!("{:?}... (len={})", &p.parts[0][0..4], p.n_points);
+        let c = draw_polygon(p).expect("No draws!");
         c.save_to("countries/out.png").expect("write faile");
     }
 }

@@ -1,5 +1,5 @@
 use crate::shape_reader::Point;
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result};
 use core::f64;
 use serde::Deserialize;
 use std::fs::read;
